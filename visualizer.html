@@ -1,0 +1,1245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MCP Tools 可视化</title>
+    <!-- 自定义 Graph 库 -->
+    <style>
+        /* Graph 库样式 */
+        .graph-node {
+            cursor: move;
+            transition: filter 0.2s ease;
+        }
+        
+        .graph-node:hover {
+            filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.15));
+        }
+        
+        .graph-node-rect {
+            transition: all 0.2s ease;
+        }
+        
+        .graph-node-rect:hover {
+            stroke-width: 2;
+        }
+        
+        .graph-node.selected .graph-node-rect {
+            stroke-width: 2.5;
+            filter: drop-shadow(0 8px 16px rgba(102, 126, 234, 0.3));
+        }
+        
+        .graph-node-running .graph-node-rect {
+            stroke: #3b82f6;
+            border-left: 4px solid #3b82f6;
+        }
+        
+        .graph-node-success .graph-node-rect {
+            stroke: #10b981;
+        }
+        
+        .graph-node-error .graph-node-rect {
+            stroke: #ef4444;
+        }
+        
+        .graph-node-output,
+        .graph-node-input {
+            transition: all 0.2s ease;
+        }
+        
+        .graph-node-output:hover,
+        .graph-node-input:hover {
+            filter: drop-shadow(0 2px 4px rgba(102, 126, 234, 0.4));
+        }
+        
+        .graph-edge {
+            transition: stroke-width 0.2s, stroke 0.2s;
+        }
+        
+        .graph-edge:hover {
+            stroke-width: 3;
+        }
+        
+        .graph-edge.selected {
+            stroke-width: 3;
+            stroke: #667eea;
+        }
+    </style>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: #f5f5f5;
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+        }
+
+        .container {
+            width: 100%;
+            height: 100vh;
+            background: #ffffff;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .header {
+            background: #ffffff;
+            color: #333;
+            padding: 16px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            border-bottom: 1px solid #e5e7eb;
+        }
+
+        .header h1 {
+            font-size: 20px;
+            font-weight: 600;
+            letter-spacing: -0.3px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: #111827;
+            margin: 0;
+        }
+
+        .header h1::before {
+            content: '🔧';
+            font-size: 24px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.3);
+            transform: translate(-50%, -50%);
+            transition: width 0.6s, height 0.6s;
+        }
+
+        .btn:hover::before {
+            width: 300px;
+            height: 300px;
+        }
+
+        .btn-primary {
+            background: #ffffff;
+            color: #111827;
+            border: 1px solid #d1d5db;
+        }
+
+        .btn-primary:hover {
+            background: #f9fafb;
+            border-color: #9ca3af;
+        }
+
+        .btn-success {
+            background: #10b981;
+            color: white;
+            border: none;
+        }
+
+        .btn-success:hover {
+            background: #059669;
+        }
+
+        .btn-danger {
+            background: #ef4444;
+            color: white;
+            border: none;
+        }
+
+        .btn-danger:hover {
+            background: #dc2626;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .status {
+            padding: 8px 16px;
+            background: #f5f5f5;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 500;
+            color: #6b7280;
+            border: 1px solid #e5e7eb;
+        }
+
+        .content {
+            display: flex;
+            flex: 1;
+            height: calc(100vh - 80px);
+            overflow: hidden;
+        }
+
+        .sidebar {
+            width: 320px;
+            border-right: 1px solid #e5e7eb;
+            background: #fafafa;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .sidebar-content {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            min-height: 0;
+        }
+
+        .sidebar-header {
+            padding: 16px 20px;
+            background: #ffffff;
+            border-bottom: 1px solid #e5e7eb;
+            font-weight: 600;
+            color: #111827;
+            font-size: 15px;
+            letter-spacing: -0.2px;
+        }
+
+        .record-list {
+            padding: 10px;
+            min-height: 200px;
+        }
+
+        .record-item {
+            background: white;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 12px 16px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+            overflow: hidden;
+        }
+
+        .record-item:hover {
+            border-color: #d1d5db;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .record-item.selected {
+            border-color: #d1d5db;
+            background: #f9fafb;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .record-item.error {
+            border-left: 3px solid #ef4444;
+            background: #ffffff;
+        }
+
+        .record-item.success {
+            border-left: 3px solid #10b981;
+            background: #ffffff;
+        }
+
+        .record-item-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .record-item-header::after {
+            content: '▼';
+            font-size: 12px;
+            color: #6b7280;
+            transition: transform 0.3s;
+        }
+
+        .record-item.expanded .record-item-header::after {
+            transform: rotate(180deg);
+        }
+
+        .record-item-title {
+            font-weight: 600;
+            color: #111827;
+            font-size: 14px;
+        }
+
+        .record-item-status {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            letter-spacing: 0.3px;
+        }
+
+        .status-success {
+            background: #10b981;
+            color: white;
+        }
+
+        .status-error {
+            background: #ef4444;
+            color: white;
+        }
+
+        .record-item-time {
+            font-size: 12px;
+            color: #6b7280;
+            margin-top: 4px;
+        }
+
+        .record-item-tool {
+            font-size: 12px;
+            color: #9ca3af;
+            margin-top: 2px;
+        }
+
+        .visualization {
+            flex: 1;
+            position: relative;
+            background: #ffffff;
+            border-left: 1px solid #e5e7eb;
+            border-right: 1px solid #e5e7eb;
+        }
+
+        .node-details-panel {
+            width: 350px;
+            background: #fafafa;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            border-left: 1px solid #e5e7eb;
+        }
+
+        .node-details-header {
+            padding: 16px 20px;
+            background: #ffffff;
+            border-bottom: 1px solid #e5e7eb;
+        }
+
+        .node-details-header h3 {
+            margin: 0;
+            font-size: 16px;
+            font-weight: 600;
+            color: #111827;
+        }
+
+        .node-details-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+        }
+
+        .node-details-footer {
+            padding: 16px 20px;
+            background: #ffffff;
+            border-top: 1px solid #e5e7eb;
+            display: flex;
+            justify-content: center;
+        }
+
+        .node-details-empty {
+            text-align: center;
+            color: #9ca3af;
+            padding: 40px 20px;
+            font-size: 14px;
+        }
+
+        .node-detail-section {
+            margin-bottom: 20px;
+        }
+
+        .node-detail-section-title {
+            font-weight: 600;
+            color: #111827;
+            margin-bottom: 12px;
+            font-size: 14px;
+        }
+
+        .node-detail-param-group {
+            margin-bottom: 16px;
+        }
+
+        .node-detail-param-label {
+            display: block;
+            font-weight: 500;
+            color: #374151;
+            margin-bottom: 6px;
+            font-size: 13px;
+        }
+
+        .node-detail-param-label .required {
+            color: #ef4444;
+        }
+
+        .node-detail-param-input {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 14px;
+            background: #ffffff;
+        }
+
+        .node-detail-param-input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .node-detail-param-input-optional {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 14px;
+            background: #f9fafb;
+            color: #6b7280;
+        }
+
+        .node-detail-param-input-optional:focus {
+            outline: none;
+            border-color: #9ca3af;
+            box-shadow: 0 0 0 3px rgba(156, 163, 175, 0.1);
+            background: #ffffff;
+        }
+
+        .node-detail-param-desc {
+            font-size: 12px;
+            color: #6b7280;
+            margin-top: 4px;
+        }
+
+        .node-detail-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid #e5e7eb;
+        }
+
+        .node-detail-actions .btn {
+            flex: 1;
+        }
+
+        #editNetwork {
+            width: 100%;
+            height: calc(100% - 50px);
+            min-width: 400px;
+            min-height: 400px;
+            background: transparent;
+        }
+
+        .blueprint-tabs-container {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 16px;
+            background: #ffffff;
+            border-bottom: 1px solid #e5e7eb;
+            height: 50px;
+        }
+
+        .blueprint-tabs {
+            display: flex;
+            gap: 4px;
+            flex: 1;
+            overflow-x: auto;
+        }
+
+        .blueprint-tab-btn {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 16px;
+            background: #f5f5f5;
+            border: 1px solid #e5e7eb;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            color: #6b7280;
+            white-space: nowrap;
+            transition: all 0.2s;
+        }
+
+        .blueprint-tab-btn:hover {
+            background: #f0f0f0;
+        }
+
+        .blueprint-tab-btn.active {
+            background: #ffffff;
+            color: #111827;
+            border-color: #d1d5db;
+            font-weight: 600;
+        }
+
+        .blueprint-tab-close {
+            width: 18px;
+            height: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            font-size: 16px;
+            line-height: 1;
+            color: #9ca3af;
+            transition: all 0.2s;
+        }
+
+        .blueprint-tab-close:hover {
+            background: #e5e7eb;
+            color: #111827;
+        }
+
+        .blueprint-tabs-controls {
+            display: flex;
+            gap: 8px;
+            margin-left: 12px;
+        }
+
+        .record-details {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+            background: #f9fafb;
+            margin-top: 12px;
+            border-radius: 8px;
+        }
+
+        .record-item.expanded .record-details {
+            max-height: 1000px;
+            padding: 16px;
+            border-top: 1px solid #e5e7eb;
+        }
+
+        .record-item.expanded {
+            border-color: #667eea;
+        }
+
+        .details-panel.show {
+            display: block;
+        }
+
+        .details-header {
+            padding: 15px 20px;
+            border-bottom: 1px solid #e5e7eb;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            background: white;
+            z-index: 10;
+        }
+
+        .details-title {
+            font-weight: 600;
+            color: #111827;
+        }
+
+        .close-btn {
+            background: none;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+            color: #6b7280;
+            padding: 0;
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .close-btn:hover {
+            color: #111827;
+        }
+
+        .details-content {
+            padding: 20px;
+        }
+
+        .detail-section {
+            margin-bottom: 24px;
+        }
+
+        .detail-section-title {
+            font-weight: 700;
+            color: #111827;
+            margin-bottom: 12px;
+            font-size: 15px;
+            letter-spacing: -0.2px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .detail-section-title::before {
+            content: '▸';
+            color: #667eea;
+            font-size: 18px;
+        }
+
+        .detail-section-content {
+            background: linear-gradient(135deg, #f9fafb 0%, #ffffff 100%);
+            padding: 16px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+            white-space: pre-wrap;
+            word-break: break-all;
+            max-height: 300px;
+            overflow-y: auto;
+            border: 1px solid #e5e7eb;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.05);
+            line-height: 1.6;
+        }
+
+        .replay-btn {
+            width: 100%;
+            margin-top: 10px;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 40px;
+            color: #6b7280;
+        }
+
+        .loading.show {
+            display: block;
+        }
+
+        .error-message {
+            background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
+            color: #991b1b;
+            padding: 14px 16px;
+            border-radius: 10px;
+            margin-top: 12px;
+            font-size: 13px;
+            font-weight: 500;
+            border-left: 4px solid #ef4444;
+            box-shadow: 0 2px 8px rgba(239, 68, 68, 0.2);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .error-message::before {
+            content: '⚠️';
+            font-size: 18px;
+        }
+
+        .success-message {
+            background: linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%);
+            color: #065f46;
+            padding: 14px 16px;
+            border-radius: 10px;
+            margin-top: 12px;
+            font-size: 13px;
+            font-weight: 500;
+            border-left: 4px solid #10b981;
+            box-shadow: 0 2px 8px rgba(16, 185, 129, 0.2);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .success-message::before {
+            content: '✓';
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        /* Tab 切换样式 */
+        .tabs {
+            display: flex;
+            gap: 4px;
+            margin-right: 20px;
+            background: #f5f5f5;
+            padding: 4px;
+            border-radius: 8px;
+        }
+
+        .tab-btn {
+            padding: 10px 20px;
+            background: transparent;
+            border: none;
+            color: #6b7280;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+            border-radius: 6px;
+            position: relative;
+        }
+
+        .tab-btn:hover {
+            color: #111827;
+            background: rgba(0,0,0,0.05);
+        }
+
+        .tab-btn.active {
+            color: #111827;
+            background: #ffffff;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            font-weight: 600;
+        }
+
+        .tab-content {
+            display: none;
+            width: 100%;
+            height: 100%;
+        }
+
+        .tab-content.active {
+            display: flex;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 编辑模式样式 */
+        .tools-list {
+            padding: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+
+        .tools-search {
+            padding: 12px 16px;
+            border-bottom: 1px solid #e5e7eb;
+            background: #ffffff;
+        }
+
+        .tools-search-input {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 14px;
+            background: #f9fafb;
+        }
+
+        .tools-search-input:focus {
+            outline: none;
+            border-color: #9ca3af;
+            background: #ffffff;
+        }
+
+        .tool-item {
+            padding: 12px 16px;
+            margin: 8px 12px;
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+            position: relative;
+            box-sizing: border-box;
+            width: calc(100% - 24px);
+            max-width: calc(100% - 24px);
+            overflow: hidden;
+        }
+
+        .tool-item::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(102, 126, 234, 0.1), transparent);
+            transition: left 0.5s;
+        }
+
+        .tool-item:hover::before {
+            left: 100%;
+        }
+
+        .tool-item:hover {
+            background: #f9fafb;
+            border-color: #d1d5db;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            width: calc(100% - 24px);
+            max-width: calc(100% - 24px);
+        }
+
+        .tool-item:active {
+            transform: translateX(4px) translateY(0);
+            box-shadow: 0 2px 8px rgba(102, 126, 234, 0.15);
+        }
+
+        .tool-item-name {
+            font-weight: 700;
+            color: #111827;
+            margin-bottom: 6px;
+            font-size: 15px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .tool-item-name::before {
+            content: '⚙️';
+            font-size: 18px;
+        }
+
+        .tool-item-desc {
+            font-size: 13px;
+            color: #6b7280;
+            line-height: 1.5;
+            word-wrap: break-word;
+            word-break: break-word;
+            overflow-wrap: break-word;
+        }
+
+        .blueprint-controls {
+            padding: 16px;
+            background: #ffffff;
+            border-top: 1px solid #e5e7eb;
+        }
+
+        .blueprint-input {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #d1d5db;
+            border-radius: 10px;
+            margin-bottom: 12px;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.3s;
+            background: white;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+
+        .blueprint-input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+            transform: translateY(-1px);
+        }
+
+        .blueprint-input::placeholder {
+            color: #9ca3af;
+        }
+
+        /* 节点配置面板 */
+        .config-panel {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            padding: 24px;
+            min-width: 400px;
+            max-width: 600px;
+            max-height: 80vh;
+            overflow-y: auto;
+            z-index: 1000;
+        }
+
+        .config-panel-header {
+            font-size: 20px;
+            font-weight: 700;
+            margin-bottom: 16px;
+            color: #111827;
+        }
+
+        .config-panel-body {
+            margin-bottom: 16px;
+        }
+
+        .config-form-group {
+            margin-bottom: 16px;
+        }
+
+        .config-form-label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 6px;
+            color: #374151;
+            font-size: 14px;
+        }
+
+        .config-form-input {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        .config-panel-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 999;
+        }
+
+        /* 右键菜单样式 */
+        .context-menu {
+            position: fixed;
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            padding: 4px 0;
+            z-index: 1000;
+            min-width: 150px;
+            display: none;
+        }
+
+        .context-menu-item {
+            padding: 8px 16px;
+            cursor: pointer;
+            font-size: 14px;
+            color: #111827;
+            transition: background 0.2s;
+        }
+
+        .context-menu-item:hover {
+            background: #f3f4f6;
+        }
+
+        .context-menu-item.danger {
+            color: #ef4444;
+        }
+
+        .context-menu-item.danger:hover {
+            background: #fee2e2;
+        }
+
+        /* 错误信息显示区域 */
+        .error-panel {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: #fee2e2;
+            border-top: 1px solid #ef4444;
+            padding: 0;
+            height: 20px;
+            line-height: 20px;
+            overflow: hidden;
+            z-index: 1000;
+            display: none;
+            box-shadow: 0 -1px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        .error-panel.show {
+            display: block;
+        }
+
+        .error-panel-content {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 12px;
+            height: 100%;
+            font-size: 12px;
+            color: #991b1b;
+        }
+
+        .error-panel-message {
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+
+        .error-panel-close {
+            background: none;
+            border: none;
+            color: #991b1b;
+            cursor: pointer;
+            font-size: 14px;
+            padding: 0;
+            width: 20px;
+            height: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-left: 8px;
+            flex-shrink: 0;
+        }
+
+        .error-panel-close:hover {
+            background: rgba(153, 27, 27, 0.1);
+        }
+
+        /* 折叠按钮样式 */
+        .collapse-btn {
+            background: #f3f4f6;
+            border: 1px solid #e5e7eb;
+            border-radius: 4px;
+            width: 24px;
+            height: 24px;
+            cursor: pointer;
+            font-size: 12px;
+            color: #6b7280;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .collapse-btn:hover {
+            background: #e5e7eb;
+            color: #111827;
+        }
+
+        /* 折叠状态样式 */
+        .sidebar.collapsed {
+            width: 40px;
+            min-width: 40px;
+        }
+
+        .sidebar.collapsed .sidebar-content,
+        .sidebar.collapsed .tools-settings,
+        .sidebar.collapsed .tools-search {
+            display: none;
+        }
+
+        .sidebar.collapsed .sidebar-header {
+            writing-mode: vertical-lr;
+            text-orientation: mixed;
+            padding: 16px 8px;
+            justify-content: flex-start;
+            gap: 12px;
+        }
+
+        .node-details-panel.collapsed {
+            width: 40px;
+            min-width: 40px;
+        }
+
+        .node-details-panel.collapsed .node-details-content,
+        .node-details-panel.collapsed .node-details-footer {
+            display: none !important;
+        }
+
+        .node-details-panel.collapsed .node-details-header {
+            writing-mode: vertical-lr;
+            text-orientation: mixed;
+            padding: 16px 8px;
+            justify-content: flex-start;
+            gap: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>MCP Tools 可视化</h1>
+            <div class="controls">
+                <div class="status" id="status">加载中...</div>
+                <div class="tab-controls">
+                    <button class="btn btn-primary" onclick="loadToolsList()">刷新工具</button>
+                    <button class="btn btn-success" id="executeBlueprintBtn" onclick="executeCurrentBlueprint()">执行蓝图</button>
+                    <button class="btn btn-primary" onclick="loadBlueprintList()">加载蓝图</button>
+                    <button class="btn btn-primary" onclick="saveBlueprint()">保存蓝图</button>
+                </div>
+            </div>
+        </div>
+        <div class="content">
+            <!-- 编辑模式 -->
+            <div class="tab-content active" id="editTab">
+                <div class="visualization">
+                    <div class="blueprint-tabs-container">
+                        <div class="blueprint-tabs" id="blueprintTabs">
+                            <!-- 蓝图标签页将动态添加到这里 -->
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: #374151;">
+                                <input type="checkbox" id="showConfigOnCreate" onchange="NetworkEditor.toggleConfigOnCreate(this.checked)">
+                                <span>新建任务前设置配置</span>
+                            </label>
+                            <button class="btn btn-primary" onclick="createNewBlueprint()" style="padding: 6px 12px; font-size: 13px;">+ 新建蓝图</button>
+                        </div>
+                    </div>
+                    <div id="editNetwork"></div>
+                </div>
+                <div class="node-details-panel" id="nodeDetailsPanel">
+                    <div class="node-details-header" style="display: flex; width: 100%; justify-content: space-between; align-items: center;">
+                        <h3>详情</h3>
+                        <button class="collapse-btn" id="detailsCollapseBtn" onclick="toggleDetailsPanel()" title="折叠">▶</button>
+                    </div>
+                    <div class="node-details-content" id="nodeDetailsContent">
+                        <div class="node-details-empty">请选择一个节点查看详情</div>
+                    </div>
+                    <div class="node-details-footer" id="nodeDetailsFooter" style="display: none;">
+                        <button class="btn btn-primary" id="nodeDetailsExecuteBtn">执行任务</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 错误信息面板 -->
+    <div class="error-panel" id="errorPanel">
+        <div class="error-panel-content">
+            <div class="error-panel-message" id="errorPanelMessage" onclick="UI.showLatestErrorDetail()"></div>
+            <button class="error-panel-close" onclick="UI.hideErrorPanel()" title="关闭">×</button>
+        </div>
+    </div>
+
+    <!-- 右键菜单 -->
+    <div class="context-menu" id="contextMenu">
+        <div class="context-menu-item" data-action="config" onclick="handleContextMenuAction('config')">配置参数</div>
+        <div class="context-menu-item danger" data-action="delete" onclick="handleContextMenuAction('delete')">删除节点</div>
+    </div>
+    
+    <script>
+    // 右键菜单操作处理
+    function handleContextMenuAction(action) {
+        const menu = document.getElementById('contextMenu');
+        const targetId = menu ? menu.getAttribute('data-target-id') : null;
+        const targetType = menu ? menu.getAttribute('data-target-type') : 'node';
+        
+        if (targetId && NetworkEditor) {
+            NetworkEditor.handleContextMenuAction(action, targetId);
+        } else {
+            console.error('无法获取目标ID或 NetworkEditor 未定义');
+        }
+    }
+    
+    // 点击空白处隐藏右键菜单
+    document.addEventListener('click', function(e) {
+        const contextMenu = document.getElementById('contextMenu');
+        const toolsMenu = document.getElementById('toolsMenu');
+        
+        if (contextMenu && !contextMenu.contains(e.target)) {
+            if (NetworkEditor && NetworkEditor.hideContextMenu) {
+                NetworkEditor.hideContextMenu();
+            }
+        }
+        
+        if (toolsMenu && !toolsMenu.contains(e.target)) {
+            if (NetworkEditor && NetworkEditor.hideToolsMenu) {
+                NetworkEditor.hideToolsMenu();
+            }
+        }
+    });
+    
+    // 工具列表折叠/展开
+    function toggleToolsSidebar() {
+        const sidebar = document.getElementById('toolsSidebar');
+        const btn = document.getElementById('toolsCollapseBtn');
+        if (sidebar.classList.contains('collapsed')) {
+            sidebar.classList.remove('collapsed');
+            btn.textContent = '◀';
+            btn.title = '折叠';
+        } else {
+            sidebar.classList.add('collapsed');
+            btn.textContent = '▶';
+            btn.title = '展开';
+        }
+    }
+    
+    // 详情面板折叠/展开
+    function toggleDetailsPanel() {
+        const panel = document.getElementById('nodeDetailsPanel');
+        const btn = document.getElementById('detailsCollapseBtn');
+        if (panel.classList.contains('collapsed')) {
+            panel.classList.remove('collapsed');
+            btn.textContent = '▶';
+            btn.title = '折叠';
+        } else {
+            panel.classList.add('collapsed');
+            btn.textContent = '◀';
+            btn.title = '展开';
+        }
+    }
+    
+    // 快捷键支持
+    document.addEventListener('keydown', function(e) {
+        // ESC 键：关闭工具菜单
+        if (e.key === 'Escape') {
+            const toolsMenu = document.getElementById('toolsMenu');
+            if (toolsMenu) {
+                e.preventDefault();
+                if (NetworkEditor && NetworkEditor.hideToolsMenu) {
+                    NetworkEditor.hideToolsMenu();
+                }
+                return;
+            }
+        }
+        
+        // 如果正在输入框中，不处理其他快捷键
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable) {
+            return;
+        }
+        
+        // Tab 键：快速选择下一个节点
+        if (e.key === 'Tab') {
+            e.preventDefault();
+            if (NetworkEditor && NetworkEditor.selectNextNode) {
+                NetworkEditor.selectNextNode(e.shiftKey); // Shift+Tab 选择上一个
+            }
+        }
+        
+        // Delete 键：删除选中的节点
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+            if (State && State.selectedNodeId && NetworkEditor) {
+                e.preventDefault();
+                if (confirm('确定要删除选中的节点吗？')) {
+                    NetworkEditor.deleteNode(State.selectedNodeId);
+                    NetworkEditor.hideNodeDetails();
+                }
+            }
+        }
+    });
+    </script>
+
+    <!-- 模块化脚本，按依赖顺序加载 -->
+    <script src="visualizer/constants.js"></script>
+    <script src="visualizer/state.js"></script>
+    <script src="visualizer/ui.js"></script>
+    <script src="visualizer/records.js"></script>
+    <script src="visualizer/tools.js"></script>
+    <script src="visualizer/graph.js"></script>
+    <script src="visualizer/network-editor.js"></script>
+    <script src="visualizer/blueprint.js"></script>
+    <script src="visualizer/main.js"></script>
+</body>
+</html>
+

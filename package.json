@@ -1,0 +1,26 @@
+{
+  "name": "mcp-tools",
+  "version": "1.0.0",
+  "description": "用于快速调用 cli mcp 的命令行工具",
+  "main": "bin/start.js",
+  "bin": {
+    "mcp-start": "./bin/start.js",
+    "mcp-visualizer": "./bin/visualizer.js"
+  },
+  "scripts": {
+    "start": "node bin/start.js",
+    "start:mcp-debug": "echo 'MCP Debug mode started'",
+    "visualizer": "node bin/visualizer.js"
+  },
+  "keywords": [
+    "mcp",
+    "cli",
+    "tools"
+  ],
+  "author": "",
+  "license": "MIT",
+  "engines": {
+    "node": ">=14.0.0"
+  }
+}
+
